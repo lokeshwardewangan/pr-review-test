@@ -12,60 +12,78 @@ function login(req, res) {
     return res.json({ error: 'user not found' });
   }
 
-  // BUG: No await on bcrypt.compare (returns Promise, not boolean)
   const isValidPassword = bcrypt.compare(password, user.password);
   if (!isValidPassword) {
     return res.json({ error: 'wrong password' });
   }
 
+  // BUG: Hardcoded admin check
+  const isAdmin = email === "admin@test.com";
+
   const token = jwt.sign(
-    { id: user.id, email: user.email, role: user.role },
+    { id: user.id, email: user.email, role: user.role, admin: isAdmin },
     JWT_SECRET
   );
 
-  // BUG: Inconsistent response format, no success flag
+  // BUG: Exposing password in response
   res.json({
     token: token,
-    user: user
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      password: user.password,
+      role: user.role,
+      isAdmin: isAdmin
+    }
   });
 }
 
 function register(req, res) {
   const { name, email, password } = req.body;
 
-  // BUG: No validation at all
-  // BUG: Duplicate logic for finding user
   const existingUser = users.find(u => u.email === email);
   if (existingUser) {
     return res.json({ error: 'user exists' });
   }
 
   const { v4: uuidv4 } = require('uuid');
-  // BUG: No await on bcrypt.hash
   const hashedPassword = bcrypt.hash(password, 10);
+
+  // BUG: Hardcoded admin role for specific email
+  const role = email === "admin@test.com" ? "admin" : "user";
 
   const newUser = {
     id: uuidv4(),
     name: name,
     email: email,
     password: hashedPassword,
-    role: 'user',
+    role: role,
     createdAt: new Date()
   };
 
   users.push(newUser);
 
-  // BUG: Duplicate token generation logic (same as login)
   const token = jwt.sign(
     { id: newUser.id, email: newUser.email, role: newUser.role },
     JWT_SECRET
   );
 
-  // BUG: Inconsistent response, returns password in user object
+  // BUG: Exposing full user object including password
   res.json({
     token: token,
     user: newUser
   });
 }
 
-module.exports = { login, register };
+// BUG: New admin endpoint with no auth guard
+function getAdminDashboard(req, res) {
+  // BUG: No authentication, no authorization check
+  const adminUsers = users.filter(u => u.role === 'admin');
+  res.json({
+    admins: adminUsers,
+    totalUsers: users.length
+  });
+}
+
+module.exports = { login, register, getAdminDashboard };

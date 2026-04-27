@@ -8,11 +8,29 @@ function getUserById(req, res) {
     return res.json({ error: 'not found' });
   }
 
-  // BUG: No authentication check, returns password
-  // BUG: Inconsistent response format (no success flag)
+  // BUG: Returns password and all sensitive fields
   res.json({
-    user: user
+    user: user,
+    message: 'User retrieved successfully',
+    timestamp: Date.now()
   });
 }
 
-module.exports = { getUserById };
+// BUG: New function with inefficient loop and no error handling
+function getAllUsers(req, res) {
+  const userList = [];
+  for (let i = 0; i < users.length; i++) {
+    const u = users[i];
+    userList.push({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      password: u.password,
+      role: u.role,
+      createdAt: u.createdAt
+    });
+  }
+  res.json({ users: userList });
+}
+
+module.exports = { getUserById, getAllUsers };
