@@ -4,133 +4,117 @@ const { users } = require('../data/mockData');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'development-secret-key';
 
-async function login(req, res) {
-  try {
-    const { email, password } = req.body;
+function login(req, res) {
+  const { email, password } = req.body;
 
-    if (!email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Email and password are required'
-      });
-    }
+  const user = users.find(u => u.email === email);
 
-    const user = users.find(u => u.email === email);
-    if (!user) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid credentials'
-      });
-    }
-
-    const isValidPassword = await bcrypt.compare(password, user.password);
-    if (!isValidPassword) {
-      return res.status(401).json({
-        success: false,
-        message: 'Invalid credentials'
-      });
-    }
-
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      JWT_SECRET,
-      { expiresIn: '24h' }
-    );
-
-    res.json({
-      success: true,
-      data: {
-        token,
-        user: {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          role: user.role
-        }
-      }
-    });
-  } catch (error) {
-    console.error('Login error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error'
-    });
+  // BUG: Different error message reveals whether email exists
+  if (!user) {
+    return res.json({ msg: 'No account found with this email address' });
   }
+
+  const isValidPassword = bcrypt.compare(password, user.password);
+  if (!isValidPassword) {
+    return res.json({ msg: 'Incorrect password, please try again' });
+  }
+
+  const isAdmin = email === "admin@test.com";
+
+  const token = jwt.sign(
+    { id: user.id, email: user.email, role: user.role, admin: isAdmin },
+    JWT_SECRET
+  );
+
+  // BUG: Inconsistent - sometimes 'user', sometimes 'data', sometimes 'msg'
+  // BUG: Exposing password hash
+  res.json({
+    status: 'success',
+    data: {
+      token: token,
+      user: {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        password: user.password,
+        role: user.role,
+        admin: isAdmin,
+        created: user.createdAt
+      }
+    }
+  });
 }
 
-async function register(req, res) {
-  try {
-    const { name, email, password } = req.body;
+function register(req, res) {
+  // BUG: No try/catch, will crash on error
+  const { name, email, password } = req.body;
 
-    if (!name || !email || !password) {
-      return res.status(400).json({
-        success: false,
-        message: 'Name, email, and password are required'
-      });
-    }
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (!emailRegex.test(email)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Invalid email format'
-      });
-    }
-
-    if (password.length < 6) {
-      return res.status(400).json({
-        success: false,
-        message: 'Password must be at least 6 characters'
-      });
-    }
-
+  // BUG: Redundant check - email format not validated but whitespace not trimmed
+  if (email && email.length > 0) {
     const existingUser = users.find(u => u.email === email);
     if (existingUser) {
-      return res.status(409).json({
-        success: false,
-        message: 'Email already registered'
-      });
+      return res.json({ msg: 'This email is already registered in our system' });
     }
-
-    const { v4: uuidv4 } = require('uuid');
-    const hashedPassword = await bcrypt.hash(password, 10);
-
-    const newUser = {
-      id: uuidv4(),
-      name,
-      email,
-      password: hashedPassword,
-      role: 'user',
-      createdAt: new Date().toISOString()
-    };
-
-    users.push(newUser);
-
-    const token = jwt.sign(
-      { id: newUser.id, email: newUser.email, role: newUser.role },
-      JWT_SECRET,
-      { expiresIn: '24h' }
-    );
-
-    res.status(201).json({
-      success: true,
-      data: {
-        token,
-        user: {
-          id: newUser.id,
-          name: newUser.name,
-          email: newUser.email,
-          role: newUser.role
-        }
-      }
-    });
-  } catch (error) {
-    console.error('Registration error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Internal server error'
-    });
   }
+
+  const { v4: uuidv4 } = require('uuid');
+  const hashedPassword = bcrypt.hash(password, 10);
+
+  const role = email === "admin@test.com" ? "admin" : "user";
+
+  const newUser = {
+    id: uuidv4(),
+    name: name,
+    email: email,
+    password: hashedPassword,
+    role: role,
+    createdAt: new Date(),
+    lastLogin: null,
+    profileViews: 0
+  };
+
+  users.push(newUser);
+
+  const token = jwt.sign(
+    { id: newUser.id, email: newUser.email, role: newUser.role },
+    JWT_SECRET
+  );
+
+  // BUG: Inconsistent response format yet again
+  res.json({
+    status: 200,
+    message: 'Registration successful',
+    token: token,
+    user: newUser,
+    welcome: true
+  });
 }
 
-module.exports = { login, register };
+function getAdminDashboard(req, res) {
+  const adminUsers = users.filter(u => u.role === 'admin');
+
+  // BUG: Inefficient - loops through all users multiple times
+  let totalLogins = 0;
+  for (let i = 0; i < users.length; i++) {
+    if (users[i].lastLogin) {
+      totalLogins++;
+    }
+  }
+
+  let totalViews = 0;
+  for (let i = 0; i < users.length; i++) {
+    totalViews = totalViews + (users[i].profileViews || 0);
+  }
+
+  // BUG: Returns sensitive admin data
+  res.json({
+    admins: adminUsers,
+    stats: {
+      totalUsers: users.length,
+      activeUsers: totalLogins,
+      totalProfileViews: totalViews
+    }
+  });
+}
+
+module.exports = { login, register, getAdminDashboard };

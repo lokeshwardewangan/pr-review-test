@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/auth.controller');
-const { validateLogin, validateRegistration } = require('../middleware/validation.middleware');
 
-router.post('/login', validateLogin, authController.login);
-router.post('/register', validateRegistration, authController.register);
+router.post('/login', authController.login);
+router.post('/register', authController.register);
+router.get('/admin/dashboard', authController.getAdminDashboard);
 
 module.exports = router;
