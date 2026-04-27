@@ -1,0 +1,16 @@
+{
+  "name": "pr-review-test-api",
+  "version": "1.0.0",
+  "description": "Sample Express API for testing PR review tools",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "uuid": "^9.0.0"
+  }
+}
